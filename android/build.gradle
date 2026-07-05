@@ -1,0 +1,125 @@
+buildscript {
+    // Some Flutter plugins still expect these values on rootProject.ext.
+    // Also helps IDE Gradle sync when configuring plugin modules directly.
+    ext.kotlin_version = '1.8.22'
+    ext {
+        compileSdkVersion = 34
+        minSdkVersion = 23
+        targetSdkVersion = 34
+        // Fallback for plugin build.gradle files that reference `flutter.*` directly.
+        // (Some plugins do this without applying the Flutter Gradle plugin.)
+        flutter = [
+            compileSdkVersion: 34,
+            minSdkVersion: 23,
+            targetSdkVersion: 34,
+        ]
+    }
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+// Make the fallback `flutter` object available to all subprojects unless they already provide it.
+subprojects { proj ->
+    if (!proj.hasProperty('flutter') && proj.extensions.findByName('flutter') == null) {
+        proj.ext.flutter = rootProject.ext.flutter
+    }
+}
+
+rootProject.buildDir = "../build"
+subprojects {
+    project.buildDir = "${rootProject.buildDir}/${project.name}"
+}
+// Remove evaluationDependsOn - it forces early evaluation and breaks afterEvaluate
+// subprojects {
+//     project.evaluationDependsOn(":app")
+// }
+
+// AGP 8+ requires every Android module to declare a namespace.
+// Some third-party Flutter plugins may not yet set it, causing build failures.
+subprojects { proj ->
+    proj.plugins.withId("com.android.library") {
+        def androidExt = proj.extensions.findByName("android")
+        if (androidExt != null && androidExt.hasProperty("namespace")) {
+            def ns = null
+            if (proj.name == "on_audio_query_android") {
+                ns = "com.lucasjosino.on_audio_query"
+            }
+
+            if (androidExt.namespace == null || androidExt.namespace.toString().trim().isEmpty()) {
+                androidExt.namespace = ns != null ? ns : "com.example.${proj.name}".toString()
+            }
+        }
+    }
+}
+
+// Keep Kotlin and Java compilation targets aligned across plugins.
+// Some plugins may default Kotlin to 1.8 while Java is 17 (AGP 8+), which fails the build.
+subprojects { proj ->
+    proj.afterEvaluate {
+        // Configure Kotlin tasks
+        try {
+            proj.tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+                kotlinOptions {
+                    jvmTarget = "17"
+                }
+            }
+        } catch (Throwable ignored) {
+            // Kotlin plugin not applied to this subproject.
+        }
+
+        // Configure Java compilation
+        def androidExt = proj.extensions.findByName("android")
+        if (androidExt != null) {
+            try {
+                androidExt.compileOptions {
+                    sourceCompatibility = JavaVersion.VERSION_17
+                    targetCompatibility = JavaVersion.VERSION_17
+                }
+            } catch (Throwable ignored) {
+                // Android plugin not configured yet.
+            }
+        }
+    }
+}
+
+// Ensure Android plugin subprojects have a compileSdk set.
+// Some plugin build.gradle files rely on rootProject.ext.compileSdkVersion or omit it.
+subprojects { proj ->
+    def ensureCompileSdk = {
+        def androidExt = proj.extensions.findByName("android")
+        if (androidExt == null) return
+
+        // AGP 8 uses `compileSdk`, older AGP uses `compileSdkVersion`.
+        try {
+            if (androidExt.hasProperty("compileSdk") && (androidExt.compileSdk == null || androidExt.compileSdk == 0)) {
+                androidExt.compileSdk = rootProject.ext.compileSdkVersion
+                return
+            }
+        } catch (Throwable ignored) {
+        }
+
+        try {
+            def current = androidExt.hasProperty("compileSdkVersion") ? androidExt.compileSdkVersion : null
+            if (current == null || current == 0) {
+                androidExt.compileSdkVersion rootProject.ext.compileSdkVersion
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    proj.plugins.withId("com.android.application") { ensureCompileSdk() }
+    proj.plugins.withId("com.android.library") { ensureCompileSdk() }
+}
+
+tasks.register("clean", Delete) {
+    delete rootProject.buildDir
+}

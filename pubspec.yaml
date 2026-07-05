@@ -1,0 +1,30 @@
+name: music_app
+description: "FileTune - Your Music Player"
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.2.3 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.2
+  on_audio_query: ^2.9.0
+  path: ^1.9.0
+  permission_handler: ^12.0.0+1
+  just_audio: ^0.9.37
+  just_audio_background: ^0.0.1-beta.17
+  audio_service: ^0.18.14
+  path_provider: ^2.1.2
+  shared_preferences: ^2.2.2
+  device_info_plus: ^11.4.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
